@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>極限聯想倒數挑戰 - 護理師專屬版</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Orbitron:wght@600;900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --primary-cyan: #22d3ee;
+            --primary-blue: #3b82f6;
+            --urgent-red: #f43f5e;
+            --success-green: #10b981;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: radial-gradient(circle at center, #0b1528 0%, #020617 100%);
+            color: #f8fafc;
+            overflow: hidden;
+            height: 100dvh;
+            margin: 0;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* 霓虹與毛玻璃質感 */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+        }
+
+        .neon-text-cyan {
+            text-shadow: 0 0 10px rgba(34, 211, 238, 0.6), 0 0 20px rgba(34, 211, 238, 0.2);
+        }
+
+        .neon-text-rose {
+            text-shadow: 0 0 10px rgba(244, 63, 94, 0.6), 0 0 20px rgba(244, 63, 94, 0.2);
+        }
+
+        /* 倒數圓環 (SVG) */
+        .timer-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .timer-path {
+            fill: none;
+            stroke: var(--primary-cyan);
+            stroke-width: 8;
+            stroke-linecap: round;
+            filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.6));
+            transition: stroke-dashoffset 0.1s linear, stroke 0.3s ease, filter 0.3s ease;
+        }
+
+        /* 緊張倒數狀態 */
+        .urgent .timer-path {
+            stroke: var(--urgent-red);
+            filter: drop-shadow(0 0 15px rgba(244, 63, 94, 0.8));
+            animation: pulse-border 0.5s infinite alternate;
+        }
+
+        @keyframes pulse-border {
+            from { stroke-width: 8; opacity: 1; }
+            to { stroke-width: 12; opacity: 0.7; }
+        }
+
+        .urgent #timer-text {
+            animation: pulse-text 0.5s infinite alternate;
+        }
+
+        @keyframes pulse-text {
+            from { transform: scale(1); }
+            to { transform: scale(1.08); }
+        }
+
+        /* 震動動畫 */
+        .shake {
+            animation: shake-anim 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake-anim {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        /* 動態流光背景 (頂部與卡片) */
+        .flow-bg {
+            background: linear-gradient(135deg, rgba(6, 182, 212, 0.1) 0%, rgba(59, 130, 246, 0.1) 100%);
+        }
+
+        /* 動態按鈕樣式 */
+        .btn-glow-cyan {
+            box-shadow: 0 0 15px rgba(6, 182, 212, 0.4);
+        }
+        .btn-glow-cyan:hover {
+            box-shadow: 0 0 25px rgba(6, 182, 212, 0.7);
+        }
+        .btn-glow-emerald {
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
+        }
+        .btn-glow-emerald:hover {
+            box-shadow: 0 0 25px rgba(16, 185, 129, 0.7);
+        }
+
+        /* 滾動條優化 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.8); }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+
+        .no-select {
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 根據字體長度縮放題目 */
+        .long-text { font-size: clamp(2.5rem, 8vw, 5.5rem) !important; line-height: 1.1 !important; }
+        .very-long-text { font-size: clamp(1.8rem, 6vw, 3.8rem) !important; line-height: 1.2 !important; }
+    </style>
+</head>
+<body class="flex items-center justify-center p-2 sm:p-4">
+
+    <!-- 用於背景播放音樂的隱藏 YouTube 框架 -->
+    <div id="youtube-player" style="position: absolute; left: -9999px;"></div>
+
+    <!-- ==================== 設定畫面 ==================== -->
+    <div id="setup-screen" class="w-full max-w-2xl glass-panel p-6 sm:p-8 rounded-[2.5rem] z-50 max-h-[95vh] overflow-y-auto relative transition-all duration-500 transform scale-100">
+        
+        <!-- 頂部標題 -->
+        <div class="text-center mb-6">
+            <h1 class="text-3xl sm:text-4xl font-black bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-500 bg-clip-text text-transparent tracking-wider mb-2 font-orbitron">
+                極限聯想倒數挑戰
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-400 font-medium">護理師專屬腦力激盪！考驗你的專業反應與聯想速度</p>
+        </div>
+
+        <div class="space-y-6">
+            <!-- 題目輸入 -->
+            <div>
+                <div class="flex justify-between items-center mb-2">
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-widest">題目列表 (一行一題)</label>
+                    <span id="q-count-badge" class="text-xs bg-slate-800 text-cyan-400 px-2.5 py-0.5 rounded-full font-bold">20 題</span>
+                </div>
+                <textarea id="question-input" rows="5" class="w-full bg-slate-950/80 border border-slate-700/60 rounded-2xl p-4 text-sm sm:text-base focus:ring-2 focus:ring-cyan-500 outline-none transition-all text-slate-200 resize-none font-medium leading-relaxed" placeholder="輸入題目，一行一題..." oninput="updateQuestionCount()">常見醫療器材
+急診常見狀況
+常見臨床技術
+內科常見疾病
+外科手術工具
+常見急救藥物
+護理師交班內容
+常見身體評估動作
+無菌技術核心步驟
+常見檢驗抽血項目
+兒科護理常規重點
+預防跌倒護理措施
+點滴輸液常用種類
+個人防護裝備(PPE)
+醫院常見臨床科別
+病人安全核心指標
+急救車必備物品
+常見口服藥物劑型
+護理記錄常用縮寫
+臨床常見壓瘡好發部位</textarea>
+            </div>
+
+            <!-- 核心遊戲參數設定 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- 時限設定 -->
+                <div class="bg-slate-800/30 border border-slate-800/80 p-4 rounded-2xl flex flex-col justify-between">
+                    <div>
+                        <label class="block text-xs font-bold mb-3 text-slate-400 uppercase tracking-wider">挑戰時限 (秒)</label>
+                        <div class="flex gap-2 mb-3">
+                            <button onclick="setDuration(10)" class="duration-btn flex-1 py-2 rounded-xl bg-slate-800 hover:bg-cyan-600/30 border border-slate-700/50 hover:border-cyan-500/50 transition-all font-bold text-xs sm:text-sm" data-sec="10">10秒</button>
+                            <button onclick="setDuration(15)" class="duration-btn flex-1 py-2 rounded-xl bg-slate-800 hover:bg-cyan-600/30 border border-slate-700/50 hover:border-cyan-500/50 transition-all font-bold text-xs sm:text-sm" data-sec="15">15秒</button>
+                            <button onclick="setDuration(20)" class="duration-btn flex-1 py-2 rounded-xl bg-slate-800 hover:bg-cyan-600/30 border border-slate-700/50 hover:border-cyan-500/50 transition-all font-bold text-xs sm:text-sm" data-sec="20">20秒</button>
+                        </div>
+                    </div>
+                    <div class="relative">
+                        <input type="number" id="custom-sec" placeholder="自訂秒數" min="3" max="999" class="w-full bg-slate-950/80 border border-slate-700/60 rounded-xl p-2 pl-4 text-center text-sm focus:ring-2 focus:ring-cyan-500 outline-none text-white font-bold" oninput="handleCustomSecChange(this.value)">
+                    </div>
+                </div>
+
+                <!-- 聯想目標數量 -->
+                <div class="bg-slate-800/30 border border-slate-800/80 p-4 rounded-2xl flex flex-col justify-between">
+                    <div>
+                        <label class="block text-xs font-bold mb-3 text-slate-400 uppercase tracking-wider">聯想目標數量</label>
+                        <select id="target-mode" class="w-full bg-slate-950/80 border border-slate-700/60 rounded-xl p-2.5 mb-3 text-xs sm:text-sm outline-none text-white font-medium cursor-pointer" onchange="toggleTargetUI()">
+                            <option value="range">隨機範圍 (例如: 3~5個)</option>
+                            <option value="fixed">固定數量</option>
+                        </select>
+                    </div>
+                    
+                    <!-- 隨機範圍UI -->
+                    <div id="range-ui" class="flex items-center gap-2">
+                        <div class="flex-1">
+                            <span class="block text-[10px] text-slate-500 text-center mb-1 font-bold">最少</span>
+                            <input type="number" id="target-min" value="3" min="1" class="w-full bg-slate-950/80 border border-slate-700/60 rounded-xl p-2 text-center text-sm font-bold text-white">
+                        </div>
+                        <span class="text-slate-500 font-bold self-end mb-2">~</span>
+                        <div class="flex-1">
+                            <span class="block text-[10px] text-slate-500 text-center mb-1 font-bold">最多</span>
+                            <input type="number" id="target-max" value="5" min="1" class="w-full bg-slate-950/80 border border-slate-700/60 rounded-xl p-2 text-center text-sm font-bold text-white">
+                        </div>
+                    </div>
+
+                    <!-- 固定數量UI -->
+                    <div id="fixed-ui" class="hidden">
+                        <span class="block text-[10px] text-slate-500 text-center mb-1 font-bold">數量</span>
+                        <input type="number" id="target-fixed" value="5" min="1" class="w-full bg-slate-950/80 border border-slate-700/60 rounded-xl p-2 text-center text-sm font-bold text-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 進階功能與音量 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- 出題邏輯 -->
+                <div class="bg-slate-800/30 border border-slate-800/80 p-4 rounded-2xl space-y-3">
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">出題邏輯與重複性</label>
+                    <div class="grid grid-cols-2 gap-2 text-xs sm:text-sm">
+                        <label class="flex items-center justify-center gap-2 cursor-pointer bg-slate-950/50 p-2.5 rounded-xl border border-slate-850 hover:border-slate-700 transition-all">
+                            <input type="radio" name="order" value="random" checked class="w-4 h-4 accent-cyan-400"> 
+                            <span class="font-medium text-slate-300">隨機出題</span>
+                        </label>
+                        <label class="flex items-center justify-center gap-2 cursor-pointer bg-slate-950/50 p-2.5 rounded-xl border border-slate-850 hover:border-slate-700 transition-all">
+                            <input type="radio" name="order" value="sequential" class="w-4 h-4 accent-cyan-400"> 
+                            <span class="font-medium text-slate-300">順序出題</span>
+                        </label>
+                    </div>
+                    <label class="flex items-center gap-2 cursor-pointer pt-1 justify-center bg-slate-950/30 p-2 rounded-xl text-xs sm:text-sm text-slate-300 hover:bg-slate-950/60 transition-colors">
+                        <input type="checkbox" id="repeat-toggle" class="w-4 h-4 accent-cyan-400 rounded"> 
+                        <span class="font-medium">題目全部完成前可重複出現</span>
+                    </label>
+                </div>
+
+                <!-- 音量設定 -->
+                <div class="bg-slate-800/30 border border-slate-800/80 p-4 rounded-2xl flex flex-col justify-center space-y-3">
+                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider">音量控制</label>
+                    <div class="space-y-2.5 text-xs">
+                        <div class="flex items-center gap-3 bg-slate-950/30 p-2 rounded-xl">
+                            <span class="text-slate-400 w-16 font-bold">背景音樂</span>
+                            <input type="range" id="bgm-volume" min="0" max="100" value="30" class="flex-1 h-1.5 rounded-lg appearance-none bg-slate-800 cursor-pointer">
+                            <span class="text-slate-500 w-6 text-right font-orbitron" id="bgm-vol-val">30%</span>
+                        </div>
+                        <div class="flex items-center gap-3 bg-slate-950/30 p-2 rounded-xl">
+                            <span class="text-slate-400 w-16 font-bold">系統音效</span>
+                            <input type="range" id="sfx-volume" min="0" max="100" value="80" class="flex-1 h-1.5 rounded-lg appearance-none bg-slate-800 cursor-pointer">
+                            <span class="text-slate-500 w-6 text-right font-orbitron" id="sfx-vol-val">80%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 開始按鈕 -->
+            <button onclick="startGame()" class="w-full py-4 bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 rounded-2xl text-lg sm:text-xl font-black shadow-xl hover:shadow-cyan-500/20 transition-all transform active:scale-[0.98] tracking-widest flex justify-center items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 fill-slate-950" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <span>開啟護理極限挑戰</span>
+            </button>
+        </div>
+
+        <div class="designer-tag">設計者：愛迪樂 鍾孟修 職能治療師</div>
+    </div>
+
+    <!-- ==================== 遊戲畫面 ==================== -->
+    <div id="game-screen" class="hidden w-full h-full flex flex-col items-center justify-between p-3 sm:p-6 relative no-select">
+        
+        <!-- 頂部導航資訊列 -->
+        <div class="w-full max-w-5xl flex justify-between items-center z-10 px-2 sm:px-4 mt-1 sm:mt-0 bg-slate-950/40 backdrop-blur-md py-2.5 px-4 rounded-2xl border border-slate-850">
+            <!-- 設定返回 -->
+            <button onclick="backToSetup()" class="text-slate-300 hover:text-white flex items-center gap-1.5 bg-slate-800/60 hover:bg-slate-700/80 px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-700/50 transition-all transform active:scale-95">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                <span>返回設定</span>
+            </button>
+            
+            <!-- 關卡進度與計分板 -->
+            <div class="flex items-center gap-6 sm:gap-10">
+                <div class="text-center">
+                    <div class="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-0.5">關卡進度</div>
+                    <div class="text-cyan-400 font-black font-orbitron text-sm sm:text-base" id="q-progress">01 / 20</div>
+                </div>
+                <div class="text-center border-l border-slate-800 pl-6 sm:pl-10">
+                    <div class="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-0.5">戰績 (成功/總數)</div>
+                    <div class="text-emerald-400 font-black font-orbitron text-sm sm:text-base" id="score-text">0 / 0</div>
+                </div>
+            </div>
+
+            <!-- 時間顯示器 -->
+            <div class="text-right">
+                <div class="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-0.5">剩餘時間</div>
+                <div class="text-xl sm:text-3xl font-black font-orbitron text-cyan-400 tracking-wider tabular-nums min-w-[70px] sm:min-w-[100px] transition-colors" id="timer-text">10.0s</div>
+            </div>
+        </div>
+
+        <!-- 題目中央展示區塊 (大字特效) -->
+        <div id="main-container" class="relative w-full max-w-5xl flex-1 flex items-center justify-center rounded-[2rem] sm:rounded-[3.5rem] overflow-hidden my-3 sm:my-5 glass-panel">
+            <!-- 環繞式倒數計時框 -->
+            <svg class="timer-svg" id="svg-element">
+                <path id="timer-path" class="timer-path"></path>
+            </svg>
+            
+            <div class="w-full h-full flex flex-col items-center justify-center p-6 text-center z-10">
+                <!-- 題目類型標籤 -->
+                <div class="bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 rounded-full px-4 py-1 text-xs sm:text-sm font-bold tracking-widest mb-6 sm:mb-8 animate-pulse">
+                    護理挑戰題目
+                </div>
+
+                <!-- 題目主文字 -->
+                <div id="question-display" class="font-black text-5xl sm:text-7xl md:text-8xl lg:text-9xl leading-none text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.5)] mb-6 sm:mb-10 transition-all duration-300">
+                    載入中...
+                </div>
+
+                <!-- 聯想目標要求 -->
+                <div id="target-area" class="flex items-center justify-center gap-3 sm:gap-4 text-amber-400 drop-shadow-[0_2px_8px_rgba(245,158,11,0.2)] bg-amber-500/5 px-6 sm:px-8 py-2.5 sm:py-3.5 rounded-2xl border border-amber-500/10">
+                    <span class="text-sm sm:text-lg md:text-xl font-black tracking-widest">目標聯想數量</span>
+                    <span id="target-num" class="text-4xl sm:text-6xl md:text-7xl font-black font-orbitron leading-none">5</span>
+                    <span class="text-xs sm:text-sm font-bold text-amber-500/85">個</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 遊戲互動按鈕 -->
+        <div class="w-full max-w-xl flex flex-col gap-3 z-10 mb-4 px-2">
+            <!-- 主功能按鈕 -->
+            <div id="action-wrapper" class="w-full">
+                <!-- 1. 開始挑戰 -->
+                <button id="start-btn" onclick="startTimer()" class="w-full py-4 sm:py-5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 rounded-2xl text-xl sm:text-3xl font-black shadow-lg btn-glow-emerald transition-all transform active:scale-95 flex items-center justify-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 sm:h-8 w-6 sm:w-8 fill-slate-950" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
+                    <span>開始倒數！</span>
+                </button>
+                
+                <!-- 2. 我完成了 -->
+                <button id="finish-btn" onclick="finishTimer(true)" class="hidden w-full py-4 sm:py-5 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 rounded-2xl text-xl sm:text-3xl font-black shadow-lg btn-glow-cyan transition-all transform active:scale-95 flex items-center justify-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 sm:h-8 w-6 sm:w-8 fill-slate-950" viewBox="0 0 24 24"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+                    <span>我完成了！</span>
+                </button>
+            </div>
+
+            <!-- 次要輔助按鈕 (重來、下一題) -->
+            <div id="sub-buttons" class="hidden grid grid-cols-2 gap-3 w-full">
+                <button id="reset-btn" onclick="resetCurrent()" class="py-3 bg-slate-850 hover:bg-slate-700/80 border border-slate-700/60 text-slate-200 rounded-xl text-sm sm:text-base font-bold shadow-md transition-all active:scale-95 flex items-center justify-center gap-1.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 sm:h-5 w-4 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                    <span>本題重來</span>
+                </button>
+                <button id="next-btn" onclick="nextQuestion()" class="py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-sm sm:text-base font-bold shadow-md transition-all active:scale-95 flex items-center justify-center gap-1.5">
+                    <span>下一題挑戰</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 sm:h-5 w-4 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="designer-tag">設計者：愛迪樂 鍾孟修 職能治療師</div>
+    </div>
+
+    <!-- ==================== 提示音效與回饋 ==================== -->
+    <audio id="sound-tick" src="https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3" preload="auto"></audio>
+    <audio id="sound-fail" src="https://assets.mixkit.co/active_storage/sfx/2573/2573-preview.mp3" preload="auto"></audio>
+    <audio id="sound-success" src="https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3" preload="auto"></audio>
+
+    <script>
+        // 核心狀態管理
+        let duration = 10;
+        let originalQuestions = [];
+        let pool = []; 
+        let currentIdx = -1;
+        let timerInterval = null;
+        let timeLeft = 10;
+        let isRunning = false;
+        let currentTargetNum = 5;
+        let lastIntSecond = -1;
+        let player; 
+
+        // 戰績統計
+        let totalChallenges = 0;
+        let successCount = 0;
+
+        // 引入 YouTube API
+        const tag = document.createElement('script');
+        tag.src = "https://www.youtube.com/iframe_api";
+        const firstScriptTag = document.getElementsByTagName('script')[0];
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+        // 播放器就緒
+        function onYouTubeIframeAPIReady() {
+            player = new YT.Player('youtube-player', {
+                height: '0',
+                width: '0',
+                videoId: 'MVfMMdTOa-o', // 適合緊張氣氛的無版權音樂
+                playerVars: { 
+                    'autoplay': 0, 
+                    'controls': 0, 
+                    'loop': 1, 
+                    'playlist': 'MVfMMdTOa-o',
+                    'playsinline': 1
+                },
+                events: {
+                    'onReady': () => {
+                        updateBgmVolume();
+                    }
+                }
+            });
+        }
+
+        // 綁定 UI 元素
+        const setupScreen = document.getElementById('setup-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const questionInput = document.getElementById('question-input');
+        const qCountBadge = document.getElementById('q-count-badge');
+        const questionDisplay = document.getElementById('question-display');
+        const timerText = document.getElementById('timer-text');
+        const timerPath = document.getElementById('timer-path');
+        const qProgress = document.getElementById('q-progress');
+        const scoreText = document.getElementById('score-text');
+        const mainContainer = document.getElementById('main-container');
+        
+        const startBtn = document.getElementById('start-btn');
+        const finishBtn = document.getElementById('finish-btn');
+        const subButtons = document.getElementById('sub-buttons');
+        const nextBtn = document.getElementById('next-btn');
+        const resetBtn = document.getElementById('reset-btn');
+
+        const bgmVolumeInput = document.getElementById('bgm-volume');
+        const bgmVolVal = document.getElementById('bgm-vol-val');
+        const sfxVolumeInput = document.getElementById('sfx-volume');
+        const sfxVolVal = document.getElementById('sfx-vol-val');
+        const targetNumSpan = document.getElementById('target-num');
+
+        // 音量與 UI 變動監聽
+        bgmVolumeInput.addEventListener('input', () => {
+            bgmVolVal.innerText = bgmVolumeInput.value + '%';
+            updateBgmVolume();
+        });
+
+        sfxVolumeInput.addEventListener('input', () => {
+            sfxVolVal.innerText = sfxVolumeInput.value + '%';
+        });
+
+        function updateBgmVolume() {
+            if (player && typeof player.setVolume === 'function') {
+                player.setVolume(bgmVolumeInput.value);
+            }
+        }
+
+        // 快速計算輸入框題目數量
+        function updateQuestionCount() {
+            const val = questionInput.value.trim();
+            if (!val) {
+                qCountBadge.innerText = '0 題';
+                return;
+            }
+            const lines = val.split('\n').filter(q => q.trim() !== "").length;
+            qCountBadge.innerText = lines + ' 題';
+        }
+        updateQuestionCount();
+
+        // 選擇固定或隨機數量介面切換
+        function toggleTargetUI() {
+            const mode = document.getElementById('target-mode').value;
+            document.getElementById('fixed-ui').classList.toggle('hidden', mode !== 'fixed');
+            document.getElementById('range-ui').classList.toggle('hidden', mode === 'fixed');
+        }
+
+        // 畫出包圍整個容器的完美適應 SVG 圓角矩形路徑
+        function updatePath() {
+            const w = mainContainer.offsetWidth;
+            const h = mainContainer.offsetHeight;
+            // 動態取得合理圓角大小
+            const r = window.innerWidth < 640 ? 32 : 56; 
+            const sw = 8; // 描邊寬度
+            const offset = sw / 2 + 1;
+
+            const d = `
+                M ${offset + r},${offset}
+                L ${w - offset - r},${offset}
+                A ${r},${r} 0 0 1 ${w - offset},${offset + r}
+                L ${w - offset},${h - offset - r}
+                A ${r},${r} 0 0 1 ${w - offset - r},${h - offset}
+                L ${offset + r},${h - offset}
+                A ${r},${r} 0 0 1 ${offset},${h - offset - r}
+                L ${offset},${offset + r}
+                A ${r},${r} 0 0 1 ${offset + r},${offset}
+                Z
+            `;
+            timerPath.setAttribute('d', d);
+            const length = timerPath.getTotalLength();
+            timerPath.style.strokeDasharray = length;
+            timerPath.style.strokeDashoffset = 0;
+            return length;
+        }
+
+        // 設定快速鍵預選時間
+        function setDuration(sec) {
+            duration = parseFloat(sec) || 10;
+            timeLeft = duration;
+            timerText.innerText = timeLeft.toFixed(1) + 's';
+            
+            document.getElementById('custom-sec').value = '';
+            document.querySelectorAll('.duration-btn').forEach(btn => {
+                if (parseFloat(btn.dataset.sec) === duration) {
+                    btn.classList.add('bg-cyan-600', 'text-slate-950', 'border-cyan-400');
+                    btn.classList.remove('bg-slate-800');
+                } else {
+                    btn.classList.remove('bg-cyan-600', 'text-slate-950', 'border-cyan-400');
+                    btn.classList.add('bg-slate-800');
+                }
+            });
+        }
+
+        // 當自訂秒數變更
+        function handleCustomSecChange(val) {
+            const parsed = parseFloat(val);
+            if (parsed && parsed >= 3) {
+                duration = parsed;
+                timeLeft = duration;
+                timerText.innerText = timeLeft.toFixed(1) + 's';
+                // 取消常用秒數高亮
+                document.querySelectorAll('.duration-btn').forEach(btn => {
+                    btn.classList.remove('bg-cyan-600', 'text-slate-950', 'border-cyan-400');
+                    btn.classList.add('bg-slate-800');
+                });
+            }
+        }
+
+        // 初始化或重洗題庫
+        function initPool() {
+            const isRandom = document.querySelector('input[name="order"]:checked').value === 'random';
+            pool = Array.from({length: originalQuestions.length}, (_, i) => i);
+            if (isRandom) {
+                for (let i = pool.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [pool[i], pool[j]] = [pool[j], pool[i]];
+                }
+            }
+        }
+
+        // 開始挑戰
+        function startGame() {
+            const input = questionInput.value.trim();
+            if (!input) return;
+            originalQuestions = input.split('\n').filter(q => q.trim() !== "");
+            
+            if (originalQuestions.length === 0) return;
+
+            // 初始化戰績
+            totalChallenges = 0;
+            successCount = 0;
+            updateScoreUI();
+
+            initPool();
+            setupScreen.classList.add('hidden', 'scale-95');
+            gameScreen.classList.remove('hidden');
+            nextQuestion();
+        }
+
+        // 下一題
+        function nextQuestion() {
+            const canRepeat = document.getElementById('repeat-toggle').checked;
+            if (pool.length === 0) {
+                initPool();
+            }
+            const qIdx = pool.shift();
+            currentIdx = qIdx;
+            
+            if (canRepeat) {
+                // 將抽出的題目插回隨機位置
+                const pos = Math.floor(Math.random() * (pool.length + 1));
+                pool.splice(pos, 0, qIdx);
+            }
+            resetCurrent();
+        }
+
+        // 本題重置
+        function resetCurrent() {
+            clearInterval(timerInterval);
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
+            isRunning = false;
+            timeLeft = duration;
+            lastIntSecond = -1;
+            mainContainer.classList.remove('shake', 'urgent');
+            
+            // 題目文字適應
+            const qText = originalQuestions[currentIdx] || "未定義題目";
+            questionDisplay.innerText = qText;
+            
+            // 依字數微調大小
+            questionDisplay.classList.remove('long-text', 'very-long-text');
+            if (qText.length > 8) {
+                questionDisplay.classList.add('very-long-text');
+            } else if (qText.length > 4) {
+                questionDisplay.classList.add('long-text');
+            }
+
+            // 進度更新
+            const total = originalQuestions.length;
+            const current = originalQuestions.indexOf(originalQuestions[currentIdx]) + 1;
+            qProgress.innerText = `${current} / ${total}`;
+
+            // 目標聯想數量設定
+            const mode = document.getElementById('target-mode').value;
+            if (mode === 'range') {
+                const min = parseInt(document.getElementById('target-min').value) || 3;
+                const max = parseInt(document.getElementById('target-max').value) || 5;
+                const realMin = Math.min(min, max);
+                const realMax = Math.max(min, max);
+                currentTargetNum = Math.floor(Math.random() * (realMax - realMin + 1)) + realMin;
+            } else {
+                currentTargetNum = parseInt(document.getElementById('target-fixed').value) || 5;
+            }
+            targetNumSpan.innerText = currentTargetNum;
+
+            // 調整按鈕顯示狀態
+            startBtn.classList.remove('hidden');
+            finishBtn.classList.add('hidden');
+            subButtons.classList.add('hidden');
+
+            // 倒數時鐘重繪
+            timerText.innerText = timeLeft.toFixed(1) + 's';
+            timerText.className = "text-xl sm:text-3xl font-black font-orbitron text-cyan-400 tracking-wider tabular-nums min-w-[70px] sm:min-w-[100px] transition-colors";
+            
+            updatePath();
+            timerPath.style.transition = 'none';
+            timerPath.style.strokeDashoffset = 0;
+            
+            // 暫停音樂
+            if (player && typeof player.pauseVideo === 'function') {
+                player.pauseVideo();
+            }
+        }
+
+        // 開始計時
+        function startTimer() {
+            if (isRunning) return;
+            isRunning = true;
+            
+            startBtn.classList.add('hidden');
+            finishBtn.classList.remove('hidden');
+
+            // 播放 BGM
+            if (player && typeof player.playVideo === 'function') {
+                player.seekTo(0);
+                player.playVideo();
+            }
+
+            const length = updatePath();
+            timerPath.style.transition = `stroke-dashoffset ${duration}s linear`;
+            timerPath.style.strokeDashoffset = length;
+
+            const startTime = Date.now();
+            const endTime = startTime + (duration * 1000);
+
+            timerInterval = setInterval(() => {
+                const now = Date.now();
+                const diff = endTime - now;
+
+                if (diff <= 0) {
+                    finishTimer(false);
+                } else {
+                    timeLeft = diff / 1000;
+                    timerText.innerText = timeLeft.toFixed(1) + 's';
+                    const secInt = Math.ceil(timeLeft);
+
+                    // 快結束時 (≤ 5 秒) 觸活動態震撼
+                    if (timeLeft <= 5.0) {
+                        mainContainer.classList.add('urgent');
+                        timerText.classList.remove('text-cyan-400');
+                        timerText.classList.add('text-rose-500', 'neon-text-rose');
+                        
+                        if (secInt !== lastIntSecond) {
+                            speakNumber(secInt);
+                            lastIntSecond = secInt;
+                        }
+                    } else {
+                        // 平常狀態的滴答聲
+                        if (secInt !== lastIntSecond) {
+                            playSound('tick');
+                            lastIntSecond = secInt;
+                        }
+                    }
+                }
+            }, 50);
+        }
+
+        // 口說倒數
+        function speakNumber(num) {
+            if (!window.speechSynthesis) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(num.toString());
+            utterance.lang = 'zh-TW';
+            utterance.rate = 1.6;
+            utterance.volume = sfxVolumeInput.value / 100;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // 完成計時
+        function finishTimer(isSuccess) {
+            clearInterval(timerInterval);
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
+            isRunning = false;
+
+            finishBtn.classList.add('hidden');
+            subButtons.classList.remove('hidden');
+            mainContainer.classList.remove('urgent');
+
+            // 紀錄戰績
+            totalChallenges++;
+            
+            if (isSuccess) {
+                successCount++;
+                const length = timerPath.getTotalLength();
+                timerPath.style.transition = 'stroke-dashoffset 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+                timerPath.style.strokeDashoffset = length;
+                playSound('success');
+            } else {
+                timeLeft = 0;
+                timerText.innerText = '0.0s';
+                mainContainer.classList.add('shake');
+                playSound('fail');
+            }
+
+            updateScoreUI();
+
+            if (player && typeof player.pauseVideo === 'function') {
+                player.pauseVideo();
+            }
+        }
+
+        // 更新戰績
+        function updateScoreUI() {
+            scoreText.innerText = `${successCount} / ${totalChallenges}`;
+        }
+
+        // 返回設定畫面
+        function backToSetup() {
+            clearInterval(timerInterval);
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
+            isRunning = false;
+            
+            if (player && typeof player.pauseVideo === 'function') {
+                player.pauseVideo();
+            }
+
+            gameScreen.classList.add('hidden');
+            setupScreen.classList.remove('hidden', 'scale-95');
+        }
+
+        // 播放原生音效
+        function playSound(type) {
+            const sound = document.getElementById(`sound-${type}`);
+            if (sound) {
+                sound.volume = sfxVolumeInput.value / 100;
+                sound.currentTime = 0;
+                sound.play().catch(e => {
+                    // 忽略瀏覽器安全政策阻擋
+                });
+            }
+        }
+
+        // 快捷按鍵操控
+        window.addEventListener('keydown', (e) => {
+            if (gameScreen.classList.contains('hidden')) return;
+            
+            // 空白鍵
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (!isRunning && !startBtn.classList.contains('hidden')) {
+                    startTimer();
+                } else if (isRunning && !finishBtn.classList.contains('hidden')) {
+                    finishTimer(true);
+                } else if (!isRunning && !subButtons.classList.contains('hidden')) {
+                    nextQuestion();
+                }
+            }
+            // R鍵重新開始本關
+            if (e.code === 'KeyR' || e.code === 'Keyr') {
+                resetCurrent();
+            }
+        });
+
+        // 當視窗縮放，動態重繪 SVG 環繞進度條
+        window.addEventListener('resize', () => {
+            if (!gameScreen.classList.contains('hidden')) {
+                updatePath();
+                if (!isRunning) {
+                    timerPath.style.strokeDashoffset = 0;
+                }
+            }
+        });
+
+        // 預設時限 10 秒
+        setDuration(10);
+    </script>
+</body>
+</html>
